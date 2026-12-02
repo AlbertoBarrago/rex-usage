@@ -31,9 +31,7 @@ Sleep 4s
 
 # Projects -> models
 Tab
-Sleep 2.5s
-Tab
-Sleep 1s
+Sleep 3.5s
 
 # Cycle sources: all -> claude -> codex -> all
 Type "s"
@@ -52,6 +50,14 @@ Type "d"
 Sleep 2s
 Type "d"
 Sleep 2s
+
+# Models -> sessions -> stats, then widen to 30 days for a fuller heatmap
+Tab
+Sleep 1.5s
+Tab
+Sleep 2.5s
+Type "d"
+Sleep 3.5s
 
 Type "q"
 Sleep 600ms

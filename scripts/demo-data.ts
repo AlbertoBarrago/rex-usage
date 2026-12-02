@@ -126,8 +126,17 @@ function codexLines(ts: number, sessionId: string, cwd: string, _i: number, mode
   ];
 }
 
-for (const p of PROJECTS) {
+/** A block of work within a day: start hour, length in hours, message count. */
+interface Slot {
+  from: number;
+  width: number;
+  count: number;
+}
+
+for (const [idx, p] of PROJECTS.entries()) {
   const codex = p.source === "codex";
+  // Staggered start hours (8-11), so the weekday x hour heatmap is not a flat band.
+  const start = 8 + (idx % 4);
   const dir = codex ? CODEX_OUT : join(CLAUDE_OUT, `-Users-demo-Projects-${p.name}`);
   mkdirSync(dir, { recursive: true });
   const cwd = `/Users/demo/Projects/${p.name}`;
@@ -136,26 +145,32 @@ for (const p of PROJECTS) {
     const dayStart = today.getTime() - d * DAY_MS;
     const weekday = new Date(dayStart).getDay();
     // Quieter weekends plus a slow upward trend, so the sparkline has shape.
-    const dayFactor = (weekday === 0 || weekday === 6 ? 0.25 : 1) * (0.5 + (DAYS - d) / DAYS) * (0.6 + rand() * 0.8);
+    const weekend = weekday === 0 || weekday === 6;
+    const dayFactor = (weekend ? 0.25 : 1) * (0.5 + (DAYS - d) / DAYS) * (0.6 + rand() * 0.8);
     // Today only runs up to the current hour, so scale volume by the elapsed workday.
     const nowHour = new Date(now).getHours();
-    const span = d === 0 ? Math.max(1, Math.min(10, nowHour - 9 + 1)) : 10;
+    const span = d === 0 ? Math.max(1, Math.min(10, nowHour - start + 1)) : 10;
     const messages = Math.round(70 * p.weight * dayFactor * (span / 10));
     if (messages === 0) continue;
 
     // Split the workday into 1-3 back-to-back sessions so drill-down has something to show.
     const sessions = messages > 20 ? 1 + Math.floor(rand() * 3) : 1;
-    for (let k = 0; k < sessions; k++) {
+    const slots: Slot[] = Array.from({ length: sessions }, (_, k) => ({
+      from: start + (k * span) / sessions,
+      width: span / sessions,
+      count: Math.round(messages / sessions),
+    }));
+    // Occasional short evening session on past weekdays (21-23).
+    if (d > 0 && !weekend && rand() < 0.3) slots.push({ from: 21, width: 2, count: Math.max(1, Math.round(messages * 0.15)) });
+
+    for (const [k, { from, width, count }] of slots.entries()) {
       const sessionId = uuid();
       const live = d === 0 && p.live && k === sessions - 1;
-      const count = Math.round(messages / sessions);
-      const from = 9 + (k * span) / sessions;
-      const width = span / sessions;
       const lines: string[] = codex
         ? [JSON.stringify({ timestamp: new Date(dayStart).toISOString(), type: "session_meta", payload: { id: sessionId, cwd } })]
         : [];
       for (let i = 0; i < count; i++) {
-        // Working hours 9-19, skewed to late morning and afternoon.
+        // Spread over the slot, skewed towards its second half.
         const hour = from + Math.pow(rand(), 0.9) * width;
         // A live session's last message lands just now, so the table shows its live dot.
         const ts = live && i === count - 1 ? now - 30_000 : Math.min(now - 1_000, dayStart + Math.floor(hour * 3_600_000));
