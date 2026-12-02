@@ -15,6 +15,7 @@ import { fmtDuration, fmtStamp, shortId, shortModel } from "../format.js";
 import type { Scanner, ScanResult, UsageRecord } from "../scan.js";
 import { costByWeekdayHour, type UsageStats, usageStats } from "../stats.js";
 import { Header } from "./Header.js";
+import { splitChunk } from "./keys.js";
 import {
   drill,
   type Frame,
@@ -51,30 +52,6 @@ interface Props {
   initialSource: SourceFilter;
   projectFilter?: string;
 }
-
-/** A plain printable key, used when replaying batched input. Typed as `Key` so new Ink fields fail the build. */
-const NO_KEY: Key = {
-  upArrow: false,
-  downArrow: false,
-  leftArrow: false,
-  rightArrow: false,
-  pageDown: false,
-  pageUp: false,
-  home: false,
-  end: false,
-  return: false,
-  escape: false,
-  ctrl: false,
-  shift: false,
-  tab: false,
-  backspace: false,
-  delete: false,
-  meta: false,
-  super: false,
-  hyper: false,
-  capsLock: false,
-  numLock: false,
-};
 
 const ROOT_TITLE: Record<Root, string> = {
   projects: "top projects",
@@ -227,17 +204,20 @@ export function App({ scanner, initialDays, initialSource, projectFilter }: Prop
     else if (key.home || input === "g") move("top");
     else if (key.end || input === "G") move("bottom");
     else if (key.tab) {
-      const root = stack[0]!.frame.kind === "root" ? stack[0]!.frame.root : "projects";
-      setStack(rootStack(ROOTS[(ROOTS.indexOf(root) + 1) % ROOTS.length]!));
+      // Functional update, so a batched double `tab` advances twice.
+      setStack((s) => {
+        const root = s[0]!.frame.kind === "root" ? s[0]!.frame.root : "projects";
+        return rootStack(ROOTS[(ROOTS.indexOf(root) + 1) % ROOTS.length]!);
+      });
     } else if (input === "d") setRangeIdx((i) => (i + 1) % RANGES.length);
     else if (input === "s") setSourceIdx((i) => (i + 1) % SOURCE_FILTERS.length);
     else if (input === "r") void refresh();
   };
 
   useInput((input, key) => {
-    // Key repeat or a fast `jjj` can reach us as one chunk: replay it per char.
+    // Key repeat or a fast `jjj` / double `tab` can reach us as one chunk: replay it per char.
     // Each char still sees this render's `keys`; moves compose via functional updates.
-    if (input.length > 1 && !key.ctrl && !key.meta) for (const ch of input) onKey(ch, NO_KEY);
+    if (input.length > 1 && !key.ctrl && !key.meta) for (const k of splitChunk(input)) onKey(k.input, k.key);
     else onKey(input, key);
   });
 
