@@ -1,10 +1,12 @@
 import { Box, Text } from "ink";
 import type { Group } from "../aggregate.js";
 import { bar, fmtTokens, fmtUsd, truncate } from "../format.js";
+import { fitWidths } from "./layout.js";
 
 /** A text column between the name and the numeric columns. */
 export interface Column<R> {
   header: string;
+  /** Minimum width; grows toward its longest cell when the terminal has room. */
   width: number;
   color?: string;
   /** Dropped below `OPTIONAL_MIN_WIDTH` terminal columns. */
@@ -18,7 +20,7 @@ interface Props<R extends Group> {
   columns: Column<R>[];
   /** Text of the name column; defaults to `row.name`. */
   label?(row: R): string;
-  /** Width of the name column. */
+  /** Minimum width of the name column. */
   nameWidth?: number;
   /** Rows flagged here get a green dot in the gutter. */
   live?(row: R): boolean;
@@ -37,6 +39,12 @@ const GUTTER = 2;
 const CHROME = 6;
 /** Below this terminal width optional columns are dropped. */
 const OPTIONAL_MIN_WIDTH = 110;
+/** Share bar width kept before text columns may grow. */
+const BAR_MIN = 16;
+/** Text columns never grow past this, so one long name cannot starve the bar. */
+const TEXT_MAX = 64;
+/** Box lines around the rows: border x2, title, header, scroll hint. */
+const BOX_CHROME = 5;
 
 const num = (v: string) => v.padStart(NUM);
 
@@ -61,19 +69,35 @@ export function Table<R extends Group>({
   width,
   limit = 10,
 }: Props<R>) {
-  const cols = columns.filter((c) => !c.optional || width >= OPTIONAL_MIN_WIDTH);
+  const visibleCols = columns.filter((c) => !c.optional || width >= OPTIONAL_MIN_WIDTH);
   const gutter = selected !== undefined || live !== undefined;
   const start = viewportStart(rows.length, limit, selected);
   const visible = rows.slice(start, start + limit);
   // Share is relative to the whole list, so bars stay comparable while scrolling.
   const max = Math.max(...rows.map((g) => g.cost), 0);
-  const fixed =
-    (gutter ? GUTTER : 0) + NAME + 1 + cols.reduce((n, c) => n + c.width + 1, 0) + NUM * NUM_COLS + 2;
-  const barWidth = Math.max(4, width - CHROME - fixed);
+  const text = (r: R) => (label ? label(r) : r.name);
+  const fixedOf = (name: number, colWidths: number[]) =>
+    (gutter ? GUTTER : 0) + name + 1 + colWidths.reduce((n, w) => n + w + 1, 0) + NUM * NUM_COLS + 2;
+  // Text widths are measured over all rows, not the viewport, so they stay put while scrolling.
+  const needed = [text, ...visibleCols.map((c) => (r: R) => c.cell(r))].map((cell) =>
+    Math.min(TEXT_MAX, Math.max(0, ...rows.map((r) => cell(r).length))),
+  );
+  const base = [NAME, ...visibleCols.map((c) => c.width)];
+  const [nameWidth = NAME, ...colWidths] = fitWidths(base, needed, width - CHROME - BAR_MIN - fixedOf(NAME, base.slice(1)));
+  const cols = visibleCols.map((c, i) => ({ ...c, width: colWidths[i]! }));
+  const barWidth = Math.max(4, width - CHROME - fixedOf(nameWidth, colWidths));
   const below = rows.length - start - visible.length;
 
   return (
-    <Box flexDirection="column" marginTop={1} borderStyle="single" borderColor="#5f5f87" paddingX={1}>
+    // Fixed height, so the footer stays at the bottom of the pane with few rows.
+    <Box
+      flexDirection="column"
+      marginTop={1}
+      borderStyle="single"
+      borderColor="#5f5f87"
+      paddingX={1}
+      minHeight={limit + BOX_CHROME}
+    >
       <Text bold color="#ff5fd7" wrap="truncate">
         {title}
         {selected !== undefined && rows.length > 0 && (
@@ -84,7 +108,7 @@ export function Table<R extends Group>({
       </Text>
       <Text dimColor wrap="truncate">
         {gutter ? " ".repeat(GUTTER) : ""}
-        {"name".padEnd(NAME)} {cols.map((c) => `${c.header.padEnd(c.width)} `).join("")}
+        {"name".padEnd(nameWidth)} {cols.map((c) => `${c.header.padEnd(c.width)} `).join("")}
         {num("in")}
         {num("out")}
         {num("c.read")}
@@ -107,7 +131,7 @@ export function Table<R extends Group>({
               </Text>
             )}
             <Text color={sel ? "#ff5fd7" : i === 0 ? "#ffd75f" : undefined} inverse={sel} bold={sel}>
-              {truncate(label ? label(g) : g.name, NAME)}
+              {truncate(text(g), nameWidth)}
             </Text>{" "}
             {cols.map((c) => (
               <Text key={c.header} color={c.color}>

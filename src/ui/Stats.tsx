@@ -14,13 +14,19 @@ interface Props {
 }
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-/** Hour axis over 24 columns, labels at 0, 6, 12, 18. */
-const HOUR_AXIS = "0     6     12    18    ";
 const LABEL = 12;
 /** Heatmap block: axis row + 7 weekdays; the text columns need 6 rows. */
 const HEAT_ROWS = 8;
 /** App padding + border + box padding + two text columns + heatmap + gaps. */
 const HEAT_MIN_WIDTH = 100;
+/** Each extra column per hour costs 24 terminal columns. */
+const HOURS = 24;
+const HEAT_MAX_SCALE = 3;
+
+/** Hour axis for `scale` columns per hour, labels at 0, 6, 12, 18. */
+function hourAxis(scale: number): string {
+  return [0, 6, 12, 18].map((h) => String(h).padEnd(6 * scale)).join("");
+}
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -38,20 +44,20 @@ function Row({ label, value, color }: { label: string; value: string; color?: st
   );
 }
 
-function Heatmap({ grid }: { grid: number[][] }) {
+function Heatmap({ grid, scale }: { grid: number[][]; scale: number }) {
   const max = Math.max(...grid.flat(), 0);
   return (
     <Box flexDirection="column" flexShrink={0}>
       <Text dimColor>
         {"    "}
-        {HOUR_AXIS}
+        {hourAxis(scale)}
       </Text>
       {grid.map((hours, i) => (
         <Text key={i}>
           <Text dimColor>{WEEKDAYS[i]} </Text>
           {hours.map((v, h) => (
             <Text key={h} color={heatColor(v, max)}>
-              {v > 0 ? "█" : "·"}
+              {v > 0 ? "█".repeat(scale) : "·".padEnd(scale)}
             </Text>
           ))}
         </Text>
@@ -67,12 +73,21 @@ function Heatmap({ grid }: { grid: number[][] }) {
  */
 export function Stats({ title, stats: s, grid, width, height }: Props) {
   const heat = width >= HEAT_MIN_WIDTH && height >= HEAT_ROWS;
+  const heatScale = Math.min(HEAT_MAX_SCALE, 1 + Math.floor((width - HEAT_MIN_WIDTH) / HOURS));
   const unpriced = s.totals.unpriced > 0 ? "?" : "";
   const usd = (n: number) => `${unpriced}${fmtUsd(n)}`;
   const m = s.mix;
 
   return (
-    <Box flexDirection="column" marginTop={1} borderStyle="single" borderColor="#5f5f87" paddingX={1}>
+    <Box
+      flexDirection="column"
+      marginTop={1}
+      borderStyle="single"
+      borderColor="#5f5f87"
+      paddingX={1}
+      // Fill the pane, so the footer stays at the bottom like in the table views.
+      minHeight={height + 4}
+    >
       <Text bold color="#ff5fd7" wrap="truncate">
         {title}
       </Text>
@@ -93,8 +108,9 @@ export function Stats({ title, stats: s, grid, width, height }: Props) {
           <Row label="sessions" value={String(s.sessions)} />
           <Row label="msgs" value={String(s.totals.messages)} />
         </Box>
-        {heat && <Heatmap grid={grid} />}
+        {heat && <Heatmap grid={grid} scale={heatScale} />}
       </Box>
+      <Box flexGrow={1} />
       <Text dimColor wrap="truncate">
         tokens  in {fmtPct(m.input)} · out {fmtPct(m.output)} · cache read {fmtPct(m.cacheRead)} · cache write{" "}
         {fmtPct(m.cacheWrite)}

@@ -16,6 +16,7 @@ import type { Scanner, ScanResult, UsageRecord } from "../scan.js";
 import { costByWeekdayHour, type UsageStats, usageStats } from "../stats.js";
 import { Header } from "./Header.js";
 import { splitChunk } from "./keys.js";
+import { layout } from "./layout.js";
 import {
   drill,
   type Frame,
@@ -38,9 +39,6 @@ import { type Column, Table } from "./Table.js";
 /** `null` means all time. */
 const RANGES: ReadonlyArray<number | null> = [1, 7, 30, null];
 const REFRESH_MS = 5_000;
-/** Below this terminal height the header collapses to one line. */
-const FULL_LAYOUT_MIN_ROWS = 34;
-const SPARK_ROWS = 3;
 
 /** Cycled with `s`: both agents together, or one at a time. */
 export const SOURCE_FILTERS = ["all", "claude", "codex"] as const;
@@ -134,9 +132,7 @@ export function App({ scanner, initialDays, initialSource, projectFilter }: Prop
   const [tick, setTick] = useState(0);
   const [scanning, setScanning] = useState(false);
   const { columns: width, rows } = useWindowSize();
-  // Fixed chrome around the table: ~22 lines in the full layout (3-row charts), ~18 compact.
-  const compact = rows < FULL_LAYOUT_MIN_ROWS;
-  const tableRows = Math.max(3, Math.min(10, rows - (compact ? 18 : 22)));
+  const { compact, chartRows, tableRows } = layout(rows);
 
   const refresh = useCallback(async () => {
     setScanning(true);
@@ -226,7 +222,6 @@ export function App({ scanner, initialDays, initialSource, projectFilter }: Prop
   }
 
   const title = `${stack.map((l) => crumb(l.frame)).join(" › ")} · ${rangeLabel} · ${source}${projectFilter ? ` · filter "${projectFilter}"` : ""}`;
-  const chartRows = compact ? 1 : SPARK_ROWS;
   const canOpen = selected !== undefined;
   const k = (s: string) => <Text color="#8787ff">{s}</Text>;
 
@@ -243,13 +238,13 @@ export function App({ scanner, initialDays, initialSource, projectFilter }: Prop
         source={source}
       />
       {pane.kind === "stats" ? (
-        // Takes the place of the charts and the table: their height minus the
-        // box chrome (margin, border, title, token mix line).
-        <Stats title={title} stats={pane.stats} grid={pane.grid} width={width} height={chartRows + tableRows + 3} />
+        // Takes the place of the charts and the table: their height (chart + 3,
+        // table + 6) minus its own chrome (margin, border x2, title, token mix line).
+        <Stats title={title} stats={pane.stats} grid={pane.grid} width={width} height={chartRows + tableRows + 4} />
       ) : pane.kind === "session" && pane.session ? (
         <SessionDetail session={pane.session} records={pane.records} width={width} height={chartRows} />
       ) : (
-        <Spark daily={view$.daily} hourly={view$.hourly} height={chartRows} />
+        <Spark daily={view$.daily} hourly={view$.hourly} width={width} height={chartRows} />
       )}
       {pane.kind === "stats" ? null : pane.kind === "sessions" ? (
         <Table
