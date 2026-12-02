@@ -26,6 +26,7 @@ test("drill: groups -> sessions -> session -> leaf", () => {
   assert.deepEqual(drill({ kind: "root", root: "sessions" }, "s"), { kind: "session", id: "s" });
   assert.deepEqual(drill({ kind: "sessions", by: "project", value: "p" }, "s"), { kind: "session", id: "s" });
   assert.equal(drill({ kind: "session", id: "s" }, "x"), null);
+  assert.equal(drill({ kind: "root", root: "stats" }, "x"), null);
 });
 
 test("stack keeps per-level cursors and never pops the root", () => {

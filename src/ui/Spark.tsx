@@ -11,7 +11,7 @@ interface Props {
 /** Column colors from cool to hot by the column's value relative to the max. */
 const HEAT = ["#5f5f87", "#5f87af", "#5fafd7", "#5fd7d7", "#87d787", "#d7d75f", "#ffaf5f", "#ff5f87"];
 
-function heatColor(v: number, max: number): string {
+export function heatColor(v: number, max: number): string {
   if (max === 0 || v <= 0) return HEAT[0]!;
   return HEAT[Math.min(HEAT.length - 1, Math.ceil((v / max) * (HEAT.length - 1)))]!;
 }

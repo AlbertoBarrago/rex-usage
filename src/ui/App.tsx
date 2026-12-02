@@ -13,6 +13,7 @@ import {
 } from "../aggregate.js";
 import { fmtDuration, fmtStamp, shortId, shortModel } from "../format.js";
 import type { Scanner, ScanResult, UsageRecord } from "../scan.js";
+import { costByWeekdayHour, type UsageStats, usageStats } from "../stats.js";
 import { Header } from "./Header.js";
 import {
   drill,
@@ -30,6 +31,7 @@ import {
 } from "./nav.js";
 import { SessionDetail } from "./SessionDetail.js";
 import { Spark } from "./Spark.js";
+import { Stats } from "./Stats.js";
 import { type Column, Table } from "./Table.js";
 
 /** `null` means all time. */
@@ -74,7 +76,12 @@ const NO_KEY: Key = {
   numLock: false,
 };
 
-const ROOT_TITLE: Record<Root, string> = { projects: "top projects", models: "models", sessions: "sessions" };
+const ROOT_TITLE: Record<Root, string> = {
+  projects: "top projects",
+  models: "models",
+  sessions: "sessions",
+  stats: "stats",
+};
 
 const modelsColumn: Column<Group> = {
   header: "models",
@@ -105,9 +112,14 @@ function crumb(f: Frame): string {
 type Pane =
   | { kind: "groups"; rows: Group[]; columns: Column<Group>[] }
   | { kind: "sessions"; rows: Session[]; columns: Column<Session>[] }
-  | { kind: "session"; rows: Group[]; session: Session | undefined; records: UsageRecord[] };
+  | { kind: "session"; rows: Group[]; session: Session | undefined; records: UsageRecord[] }
+  | { kind: "stats"; stats: UsageStats; grid: number[][] };
 
-function paneOf(frame: Frame, records: UsageRecord[]): Pane {
+/**
+ * @param records records in the selected range
+ * @param all the same records without the range filter (streaks, month projection)
+ */
+function paneOf(frame: Frame, records: UsageRecord[], all: UsageRecord[], days: number | null): Pane {
   if (frame.kind === "session") {
     const own = records.filter((r) => r.sessionId === frame.id);
     return {
@@ -131,6 +143,8 @@ function paneOf(frame: Frame, records: UsageRecord[]): Pane {
       return { kind: "groups", rows: groupBy(records, (r) => shortModel(r.model)), columns: [] };
     case "sessions":
       return { kind: "sessions", rows: groupSessions(records), columns: sessionColumns(true) };
+    case "stats":
+      return { kind: "stats", stats: usageStats(records, all, days), grid: costByWeekdayHour(records) };
   }
 }
 
@@ -181,15 +195,16 @@ export function App({ scanner, initialDays, initialSource, projectFilter }: Prop
       range: totals(inRange),
       daily: costByDay(all, days === null || days < 14 ? 30 : days),
       hourly: outputByHourToday(all),
-      pane: paneOf(top.frame, inRange),
+      pane: paneOf(top.frame, inRange, all, days),
       now: Date.now(),
     };
   }, [data, days, source, projectFilter, top.frame]);
 
   const pane = view$?.pane;
-  // Session detail is a leaf: its per-model table has no cursor.
-  const keys = pane && pane.kind !== "session" ? pane.rows.map((r) => r.name) : [];
-  const selected = pane && pane.kind !== "session" ? resolveCursor(keys, top.cursor) : undefined;
+  // Session detail and stats are leaves without a cursor.
+  const rowsPane = pane && pane.kind !== "session" && pane.kind !== "stats" ? pane : undefined;
+  const keys = rowsPane ? rowsPane.rows.map((r) => r.name) : [];
+  const selected = rowsPane ? resolveCursor(keys, top.cursor) : undefined;
 
   const move = (m: Move) => setStack((s) => withCursor(s, moveCursor(keys, s.at(-1)!.cursor, m)));
   const half = Math.max(1, Math.floor(tableRows / 2));
@@ -247,12 +262,16 @@ export function App({ scanner, initialDays, initialSource, projectFilter }: Prop
         compact={compact}
         source={source}
       />
-      {pane.kind === "session" && pane.session ? (
+      {pane.kind === "stats" ? (
+        // Takes the place of the charts and the table: their height minus the
+        // box chrome (margin, border, title, token mix line).
+        <Stats title={title} stats={pane.stats} grid={pane.grid} width={width} height={chartRows + tableRows + 3} />
+      ) : pane.kind === "session" && pane.session ? (
         <SessionDetail session={pane.session} records={pane.records} width={width} height={chartRows} />
       ) : (
         <Spark daily={view$.daily} hourly={view$.hourly} height={chartRows} />
       )}
-      {pane.kind === "sessions" ? (
+      {pane.kind === "stats" ? null : pane.kind === "sessions" ? (
         <Table
           title={title}
           rows={pane.rows}

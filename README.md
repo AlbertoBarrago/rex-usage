@@ -24,6 +24,7 @@ If you run several Claude Code agents at once, it is hard to tell which project 
 - **Token breakdown.** Input, output, cache reads and cache writes (5 minute and 1 hour TTL), plus your cache hit ratio.
 - **Trends.** A 30-day cost chart and a per-hour output chart for today, colored by intensity.
 - **Per project, per model or per session.** Ranked tables with the models used and a share bar. Press `tab` to cycle.
+- **Stats.** The fourth `tab` view summarizes the range: average cost per day and per active day, a projection for the current month, active days and streaks, peak day and hour, cost per session and per message, token mix, the net saving from prompt caching, and a weekday by hour cost heatmap (in panes at least 100 columns wide).
 - **Drill down.** Open a project or model to list its sessions, then open a session for its duration, burn rate ($/h), cache hit ratio, per-model split, and an output-over-time chart. Vim keys (`j`/`k`, `g`/`G`, `ctrl+d`/`ctrl+u`, `l`/`h`) or arrows, `enter` and `esc`.
 - **Live sessions.** A pulsing indicator counts transcripts written in the last 5 minutes, so you can see how many agents are working right now.
 - **Subagents included.** Usage from subagent transcripts (`<session>/subagents/*.jsonl`) is counted too, and so are archived Codex sessions.
@@ -67,7 +68,7 @@ rex-usage --codex-home <dir>  # Codex home (env: REX_USAGE_CODEX_HOME, then CODE
 | `ctrl+d` / `ctrl+u`, `pgdn` / `pgup` | half page / full page down and up |
 | `enter`, `l`, `→` | open: project or model to its sessions, session to its detail |
 | `esc`, `h`, `←`, `backspace` | back one level (the cursor returns to the row you opened) |
-| `tab` | cycle top-level view: projects / models / sessions |
+| `tab` | cycle top-level view: projects / models / sessions / stats |
 | `d` | cycle range: 1 / 7 / 30 / all days |
 | `s` | cycle source: all / claude / codex |
 | `r` | refresh now |
@@ -149,6 +150,7 @@ Project layout:
 | `src/codex.ts` | Codex rollout reader |
 | `src/pricing.ts` | price table and cost function |
 | `src/aggregate.ts` | pure aggregations (ranges, groups, daily and hourly buckets) |
+| `src/stats.ts` | pure summary statistics for the stats view (averages, streaks, projection, cache saving, heatmap) |
 | `src/format.ts` | number formatting, multi-row sparklines, bars |
 | `src/ui/` | Ink components |
 | `rex/rex-usage.lua` | Rex plugin |

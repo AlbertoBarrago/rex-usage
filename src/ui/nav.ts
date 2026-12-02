@@ -4,7 +4,7 @@
  */
 
 /** Top-level views, cycled with `tab`. */
-export const ROOTS = ["projects", "models", "sessions"] as const;
+export const ROOTS = ["projects", "models", "sessions", "stats"] as const;
 export type Root = (typeof ROOTS)[number];
 
 export type Frame =
@@ -65,7 +65,7 @@ export function pop(stack: Level[]): Level[] {
 
 /** Where `enter` leads from a frame, given the selected row key; `null` for leaves. */
 export function drill(frame: Frame, key: string): Frame | null {
-  if (frame.kind === "session") return null;
+  if (frame.kind === "session" || (frame.kind === "root" && frame.root === "stats")) return null;
   if (frame.kind === "sessions" || frame.root === "sessions") return { kind: "session", id: key };
   return { kind: "sessions", by: frame.root === "projects" ? "project" : "model", value: key };
 }
